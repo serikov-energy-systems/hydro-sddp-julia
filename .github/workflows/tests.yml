@@ -1,0 +1,15 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  julia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11'
+      - uses: julia-actions/cache@v2
+      - name: Install packages
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      - name: Tests
+        run: julia --project=. tests/runtests.jl
