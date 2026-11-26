@@ -6,6 +6,8 @@ How should the stored energy of Austrian reservoirs and pumped storage be releas
 
 This is a stylised study of one aggregated system with a price-taking operator, built on public ENTSO-E data and a river-discharge inflow model of an earlier project ([at-power-adequacy](https://github.com/serikov-energy-systems/at-power-adequacy)). It is not a model of a real operator and not an operating or trading tool.
 
+Version 0.2 adds a study of reserve procurement and balancing under different market designs: [jump to v0.2](#v02-reserve-procurement-and-balancing-energy-under-different-market-designs).
+
 **Main findings**
 - **Perfect foresight is worth about 142 million EUR a year (12%), and a deterministic planner with the right expected prices captures all the rest.** On common paths the SDDP policy earns 1,159 million EUR a year (including the value of the change in stored energy at 131 EUR/MWh), perfect foresight 1,302, a rolling 52-week plan on expected prices 1,162 and a rolling plan that holds today's price regime for the whole year 963. The value of the stochastic solution is therefore not positive here: the expected-value planner is 3.0 million EUR a year (standard error 0.7) better than the SDDP policy, 0.3%, which is within what an incompletely converged policy explains. The large difference is to the planner that ignores the mean reversion of price regimes (-197 million EUR, -17%), and to a rule curve fitted to the observed seasonal release (-280 million EUR, -24%).
 - **Water value depends on the price regime much more than on the level.** The marginal value of stored energy in week 1 ranges from 59 to 107 EUR/MWh in the low price regime and from 163 to 224 EUR/MWh in the high regime across the whole range of filling levels, and falls with the level inside each regime. It is highest in autumn (week 40) and lowest in spring (week 14).
@@ -61,6 +63,42 @@ This is a stylised study of one aggregated system with a price-taking operator, 
 - The risk-averse policies were trained for 600 seconds each and their convergence was not checked separately.
 - The observed revenue of the Austrian plants was not compared with the model. The study is not a valuation of a real reservoir.
 - Illustrative economics only; no financial advice.
+
+## v0.2: reserve procurement and balancing energy under different market designs
+
+When should reserve capacity be bought, together with energy or apart from it, and does it help if bids reflect start-up costs and minimum output? A stylised hydro-thermal-wind system is cleared day by day under several designs, and every design faces the same real-time balancing problem on the same real forecast errors. The code is [src/Balancing.jl](src/Balancing.jl).
+
+**System.** Three hydro plants (6,000 MW) priced at a water value from a weekly SDDP model of one aggregated reservoir (10 TWh, inflow covering 70% of net demand, inflow shape from v0.1), three combined cycle units and three fast gas turbines (2,600 MW) with start-up costs, no-load costs and minimum output, and 2,000 MW of day-ahead imports. Load (peak 9,000 MW) and wind (3,000 or 6,000 MW) follow the day-ahead forecasts of the Norwegian bidding zones from ENTSO-E 2023-2025 (load NO1-NO5, wind NO1-NO4); the errors are the observed ones. The reserve requirement is a quantile of the net load error of 2023-2024 (99%: 570 MW upward and 482 MW downward; 1,003 and 789 with 6,000 MW wind).
+
+**Designs.** Energy and reserve co-optimised; reserve first (daily auction of divisible capacity blocks, bids either from each unit's own commitment problem against a price forecast or from marginal cost alone, then the energy market with the awards fixed); energy first (units may then be added and re-dispatched to hold the reserve); two-stage stochastic clearing on 12 error scenarios as a benchmark; perfect forecast as a bound. In real time committed units move only within their awards and offline gas turbines holding upward reserve can start; what remains is lost load (3,000 EUR/MWh) or curtailment (50). 20 days of 2025 (five each in January, April, July and October), 30 error days of 2025 per day.
+
+| Expected cost above the perfect-forecast bound | 3,000 MW wind | 6,000 MW wind |
+|---|---|---|
+| Stochastic clearing (benchmark) | 0.2% | 1.0% |
+| Co-optimised, 99.7% requirement | 0.6% | 3.1% |
+| Co-optimised, 99% | 1.0% | 3.8% |
+| Reserve first, bids with start-up cost and minimum output, 99% | 1.3% | 5.3% |
+| Reserve first, bids from marginal cost only, 99% | 1.3% | 4.9% |
+| Energy first, 99% | 1.5% | 4.7% |
+| Co-optimised, 95% | 4.0% | 10.1% |
+| No reserve | 61% | 151% |
+
+![Market designs](figures/fig_balancing_designs.png)
+
+- **At the same requirement of 99%, co-optimisation is the cheapest design, and for reserve first the gap grows with wind.** Against co-optimisation at 99%, reserve first costs 0.35% more per day (paired t 4.5) and energy first 0.51% (t 7.6); with 6,000 MW wind 1.47% (t 2.8) and 0.84% (t 1.6, not significant).
+- **Timing matters, mostly through the order of the markets.** Buying the reserve a week ahead instead of day ahead adds 0.28% (t 3.9; with more wind 0.94%, t 1.4), and day-ahead procurement before the energy market adds 0.39% (t 4.9; 1.27%, t 3.0) to co-optimisation (four weeks, seven days each).
+- **The size of the requirement outweighs the design.** Moving from 95% to 99% saves 3 points of cost (6 with more wind), 99.7% saves more still at a lost load value of 3,000 EUR/MWh; a stochastic clearing without any requirement does better than all of them.
+- **Richer bids did not help here.** With 3,000 MW wind all accepted blocks are bid at zero (offline gas turbines and hydro that runs anyway), so both bidding rules give the same awards. With 6,000 MW wind the bids that include start-up cost and minimum output cost 0.35% more than the marginal-cost bids: they are opportunity costs against a price forecast from the relaxed market, and a divisible daily block says nothing about which unit the energy market will need.
+- **Non-convex costs show up in uplift.** With 6,000 MW wind the payments needed to cover units' losses at marginal prices are about 0.39 million EUR a day under co-optimisation and 0.61 million when reserve is bought first.
+
+Limits of v0.2: one node, no network or cross-border balancing, one reserve product without activation bids or balancing prices, no strategic bidding, no intraday market (the whole day-ahead error reaches real time), the water value is fixed within a day, 20 test days, bids and prices computed for a system that is invented. It does not describe the Nordic balancing market or its rules.
+
+```
+python scripts/prep_balancing.py                              # ENTSO-E token in ENTSOE_TOKEN or ~/.entsoe_token
+julia --project=. scripts/21_balancing.jl 5 30                # about 16 minutes
+julia --project=. scripts/21_balancing.jl 5 30 6000
+python scripts/figures_balancing.py
+```
 
 ## Reproduce
 

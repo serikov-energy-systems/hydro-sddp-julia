@@ -43,3 +43,5 @@ end
     pf, _ = pf_run(p, reg[1, :], infl, p.level_seasonal[1])
     @test sum(pf) >= sum(rev) - 1e-6
 end
+
+include(joinpath(@__DIR__, "balancing_tests.jl"))
