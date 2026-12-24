@@ -116,3 +116,5 @@ TRAIN_SECONDS=600 julia -t 8 --project=. scripts/05_risk.jl
 python scripts/make_figures.py
 julia --project=. tests/runtests.jl
 ```
+
+Code: MIT licence. Data keep the licences of their sources.
